@@ -1,6 +1,11 @@
 package internal
 
-import "context"
+import (
+	"context"
+	"errors"
+)
+
+var ErrNotFound = errors.New("not found")
 
 // Store beschreibt alles, was der Server von einer Datenbank braucht.
 type Store interface {
@@ -12,6 +17,7 @@ type Store interface {
 	GetCardsByColumnID(ctx context.Context, columnID int) ([]Card, error)
 	CreateCard(ctx context.Context, c Card) (Card, error)
 	UpdateCard(ctx context.Context, c Card) error
+	DeleteCard(ctx context.Context, id int) error
 }
 
 // Prüft beim Kompilieren, dass *DB wirklich alle Methoden hat.

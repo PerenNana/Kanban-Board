@@ -26,10 +26,7 @@ func main() {
 	}
 	defer db.Close()
 
-	srv, err := internal.NewServer(db, "templates/*.html")
-	if err != nil {
-		log.Fatalf("templates: %v", err)
-	}
+	srv := internal.NewServer(db)
 
 	log.Println("🚀 listening on :80")
 	log.Fatal(http.ListenAndServe(":80", srv.Routes()))

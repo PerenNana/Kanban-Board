@@ -15,7 +15,6 @@ FROM alpine:3
 WORKDIR /app
 
 COPY --from=build /out/server ./server
-COPY templates ./templates
 
 EXPOSE 80
 

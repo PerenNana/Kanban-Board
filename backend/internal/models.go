@@ -3,40 +3,40 @@ package internal
 import "fmt"
 
 type Board struct {
-	ID   int
-	Name string
+	ID   int    `json:"id"`
+	Name string `json:"name"`
 }
 
 type Column struct {
-	ID       int
-	BoardID  int
-	Name     string
-	Position int
+	ID       int    `json:"id"`
+	BoardID  int    `json:"board_id"`
+	Name     string `json:"name"`
+	Position int    `json:"position"`
 }
 
 type Card struct {
-	ID          int
-	ColumnID    int
-	Title       string
-	Description string
-	Position    int
+	ID          int    `json:"id"`
+	ColumnID    int    `json:"column_id"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Position    int    `json:"position"`
 }
 
-// Daten für board.html
+// --- Antwort für GET /api/v2/boards/{id} ---
 type ColumnView struct {
 	Column Column
-	Cards  []Card
+	Cards  []Card `json:"cards"`
 }
 
 type BoardView struct {
 	Board   Board
-	Columns []ColumnView
+	Columns []ColumnView `json:"columns"`
 }
 
 // Daten für card_edit.html
 type CardEditView struct {
 	Card    Card
-	BoardID int
+	BoardID int `json:"board_id"`
 }
 
 // --- Wie soll ein Objekt als Text aussehen? ---

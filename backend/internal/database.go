@@ -57,7 +57,7 @@ func (db *DB) GetCardByID(ctx context.Context, id int) (Card, error) {
 	).Scan(&c.ID, &c.ColumnID, &c.Title, &c.Description, &c.Position)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return Card{}, fmt.Errorf("GetCardByID: not found")
+			return Card{}, fmt.Errorf("GetCardByID: %w", ErrNotFound)
 		}
 		return Card{}, fmt.Errorf("GetCardByID: %w", err)
 	}
@@ -73,7 +73,7 @@ func (db *DB) UpdateCard(ctx context.Context, c Card) error {
 		return fmt.Errorf("UpdateCard: %w", err)
 	}
 	if ct.RowsAffected() == 0 {
-		return fmt.Errorf("UpdateCard: not found")
+		return fmt.Errorf("GetCardByID: %w", ErrNotFound)
 	}
 	return nil
 }
@@ -84,7 +84,7 @@ func (db *DB) DeleteCard(ctx context.Context, id int) error {
 		return fmt.Errorf("DeleteCard: %w", err)
 	}
 	if ct.RowsAffected() == 0 {
-		return fmt.Errorf("DeleteCard: not found")
+		return fmt.Errorf("GetCardByID: %w", ErrNotFound)
 	}
 	return nil
 }
@@ -177,7 +177,7 @@ func (db *DB) GetBoardByID(ctx context.Context, id int) (Board, error) {
 	).Scan(&b.ID, &b.Name)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return Board{}, fmt.Errorf("GetBoardByID: not found")
+			return Board{}, fmt.Errorf("GetCardByID: %w", ErrNotFound)
 		}
 		return Board{}, fmt.Errorf("GetBoardByID: %w", err)
 	}
@@ -191,7 +191,7 @@ func (db *DB) GetColumnByID(ctx context.Context, id int) (Column, error) {
 	).Scan(&c.ID, &c.BoardID, &c.Name, &c.Position)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return Column{}, fmt.Errorf("GetColumnByID: not found")
+			return Column{}, fmt.Errorf("GetCardByID: %w", ErrNotFound)
 		}
 		return Column{}, fmt.Errorf("GetColumnByID: %w", err)
 	}
