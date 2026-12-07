@@ -73,7 +73,7 @@ func (db *DB) UpdateCard(ctx context.Context, c Card) error {
 		return fmt.Errorf("UpdateCard: %w", err)
 	}
 	if ct.RowsAffected() == 0 {
-		return fmt.Errorf("GetCardByID: %w", ErrNotFound)
+		return fmt.Errorf("UpdateCard: %w", ErrNotFound)
 	}
 	return nil
 }
@@ -84,7 +84,7 @@ func (db *DB) DeleteCard(ctx context.Context, id int) error {
 		return fmt.Errorf("DeleteCard: %w", err)
 	}
 	if ct.RowsAffected() == 0 {
-		return fmt.Errorf("GetCardByID: %w", ErrNotFound)
+		return fmt.Errorf("DeleteCard: %w", ErrNotFound)
 	}
 	return nil
 }
@@ -177,7 +177,7 @@ func (db *DB) GetBoardByID(ctx context.Context, id int) (Board, error) {
 	).Scan(&b.ID, &b.Name)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return Board{}, fmt.Errorf("GetCardByID: %w", ErrNotFound)
+			return Board{}, fmt.Errorf("GetBoardByID: %w", ErrNotFound)
 		}
 		return Board{}, fmt.Errorf("GetBoardByID: %w", err)
 	}
@@ -191,9 +191,56 @@ func (db *DB) GetColumnByID(ctx context.Context, id int) (Column, error) {
 	).Scan(&c.ID, &c.BoardID, &c.Name, &c.Position)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return Column{}, fmt.Errorf("GetCardByID: %w", ErrNotFound)
+			return Column{}, fmt.Errorf("GetColumnByID: %w", ErrNotFound)
 		}
 		return Column{}, fmt.Errorf("GetColumnByID: %w", err)
 	}
 	return c, nil
+}
+
+func (db *DB) UpdateColumn(ctx context.Context, c Column) error {
+	ct, err := db.pool.Exec(ctx,
+		`UPDATE columns SET name = $1, position = $2 WHERE id = $3`,
+		c.Name, c.Position, c.ID)
+	if err != nil {
+		return fmt.Errorf("UpdateColumn: %w", err)
+	}
+	if ct.RowsAffected() == 0 {
+		return fmt.Errorf("UpdateColumn: %w", ErrNotFound)
+	}
+	return nil
+}
+
+func (db *DB) DeleteColumn(ctx context.Context, id int) error {
+	ct, err := db.pool.Exec(ctx, `DELETE FROM columns WHERE id = $1`, id)
+	if err != nil {
+		return fmt.Errorf("DeleteColumn: %w", err)
+	}
+	if ct.RowsAffected() == 0 {
+		return fmt.Errorf("DeleteColumn: %w", ErrNotFound)
+	}
+	return nil
+}
+
+func (db *DB) UpdateBoard(ctx context.Context, b Board) error {
+	ct, err := db.pool.Exec(ctx,
+		`UPDATE boards SET name = $1 WHERE id = $2`, b.Name, b.ID)
+	if err != nil {
+		return fmt.Errorf("UpdateBoard: %w", err)
+	}
+	if ct.RowsAffected() == 0 {
+		return fmt.Errorf("UpdateBoard: %w", ErrNotFound)
+	}
+	return nil
+}
+
+func (db *DB) DeleteBoard(ctx context.Context, id int) error {
+	ct, err := db.pool.Exec(ctx, `DELETE FROM boards WHERE id = $1`, id)
+	if err != nil {
+		return fmt.Errorf("DeleteBoard: %w", err)
+	}
+	if ct.RowsAffected() == 0 {
+		return fmt.Errorf("DeleteBoard: %w", ErrNotFound)
+	}
+	return nil
 }

@@ -1,53 +1,102 @@
 package internal
 
-import "net/http"
+import (
+	"net/http"
+	"strconv"
+	"strings"
 
-// GET /api/v2/boards
+	"github.com/go-chi/chi/v5"
+)
+
+type CreateBoardRequest struct {
+	Name string `json:"name"`
+}
+
+type UpdateBoardRequest struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
+// GET /api/v2/boards   → alle Boards (Übersichtsseite)
 func (s *Server) listBoards(w http.ResponseWriter, r *http.Request) {
-	boards, err := s.db.ListBoards(r.Context())
+	boards, err := s.store.ListBoards(r.Context())
 	if err != nil {
-		storeError(w, err)
+		writeStoreError(w, err)
 		return
 	}
 	if boards == nil {
-		boards = []Board{} // leere Liste → [] statt null
+		boards = []Board{}
 	}
 	writeJSON(w, http.StatusOK, boards)
 }
 
-// GET /api/v2/boards/{id}  → Board mit Spalten und Karten
+// GET /api/v2/board/{boardId}   → ein Board
 func (s *Server) getBoard(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r)
+	boardID, err := strconv.Atoi(chi.URLParam(r, "boardId"))
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "ungültige Board-ID")
+		writeError(w, http.StatusBadRequest, "ungültige boardId")
 		return
 	}
-	ctx := r.Context()
-
-	board, err := s.db.GetBoardByID(ctx, id)
+	board, err := s.store.GetBoardByID(r.Context(), boardID)
 	if err != nil {
-		storeError(w, err)
+		writeStoreError(w, err) // unbekannt → 404
+		return
+	}
+	writeJSON(w, http.StatusOK, board)
+}
+
+// POST /api/v2/board/   Body: {"name": "Uni"}
+func (s *Server) createBoard(w http.ResponseWriter, r *http.Request) {
+	var req CreateBoardRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "ungültiger JSON-Body")
+		return
+	}
+	req.Name = strings.TrimSpace(req.Name)
+	if req.Name == "" {
+		writeError(w, http.StatusBadRequest, "name ist Pflicht")
 		return
 	}
 
-	cols, err := s.db.GetColumnsByBoardID(ctx, id)
+	board, err := s.store.CreateBoard(r.Context(), req.Name)
 	if err != nil {
-		storeError(w, err)
+		writeStoreError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, board)
+}
+
+// PUT /api/v2/board/   Body: {"id": 2, "name": "Uni (WS 26/27)"}   → umbenennen
+func (s *Server) updateBoard(w http.ResponseWriter, r *http.Request) {
+	var req UpdateBoardRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "ungültiger JSON-Body")
+		return
+	}
+	req.Name = strings.TrimSpace(req.Name)
+	if req.ID <= 0 || req.Name == "" {
+		writeError(w, http.StatusBadRequest, "id und name sind Pflicht")
 		return
 	}
 
-	detail := BoardView{Board: board, Columns: []ColumnView{}}
-	for _, c := range cols {
-		cards, err := s.db.GetCardsByColumnID(ctx, c.ID)
-		if err != nil {
-			storeError(w, err)
-			return
-		}
-		if cards == nil {
-			cards = []Card{}
-		}
-		detail.Columns = append(detail.Columns, ColumnView{Column: c, Cards: cards})
+	board := Board{ID: req.ID, Name: req.Name}
+	if err := s.store.UpdateBoard(r.Context(), board); err != nil {
+		writeStoreError(w, err)
+		return
 	}
+	writeJSON(w, http.StatusOK, board)
+}
 
-	writeJSON(w, http.StatusOK, detail)
+// DELETE /api/v2/board/   Body: {"id": 2}   → Board + Spalten + Karten (CASCADE 🌊)
+func (s *Server) deleteBoard(w http.ResponseWriter, r *http.Request) {
+	var req DeleteRequest
+	if err := decodeJSON(r, &req); err != nil || req.ID <= 0 {
+		writeError(w, http.StatusBadRequest, "id fehlt oder ist ungültig")
+		return
+	}
+	if err := s.store.DeleteBoard(r.Context(), req.ID); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

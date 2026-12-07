@@ -3,48 +3,36 @@ package internal
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log"
 	"net/http"
-	"strconv"
 )
+
+// ErrorResponse ist das einheitliche Fehlerformat: {"error": "..."}
+type ErrorResponse struct {
+	Error string `json:"error" example:"nicht gefunden"`
+}
 
 // 📤 Antwort als JSON schreiben
 func writeJSON(w http.ResponseWriter, status int, data any) {
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(data); err != nil {
 		log.Printf("writeJSON: %v", err)
 	}
 }
 
-// 📤 Fehler einheitlich als {"error": "..."} schreiben
-type errorResponse struct {
-	Error string `json:"error"`
-}
-
+// 📤 Fehler einheitlich als {"error": "..."} (Folie 3)
 func writeError(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, errorResponse{Error: msg})
+	writeJSON(w, status, ErrorResponse{Error: msg})
 }
 
-// 📥 JSON aus dem Request-Body lesen
-func readJSON(w http.ResponseWriter, r *http.Request, dst any) error {
-	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // max. 1 MB
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(dst); err != nil {
-		return fmt.Errorf("ungültiges JSON: %w", err)
-	}
-	return nil
+// 📥 JSON aus dem Body in ein struct lesen
+func decodeJSON(r *http.Request, dst any) error {
+	return json.NewDecoder(r.Body).Decode(dst)
 }
 
-// 🔢 {id} aus der URL als Zahl
-func pathID(r *http.Request) (int, error) {
-	return strconv.Atoi(r.PathValue("id"))
-}
-
-// 🚦 DB-Fehler in den passenden HTTP-Status übersetzen
-func storeError(w http.ResponseWriter, err error) {
+// 🚦 DB-Fehler → 404 oder 500
+func writeStoreError(w http.ResponseWriter, err error) {
 	if errors.Is(err, ErrNotFound) {
 		writeError(w, http.StatusNotFound, "nicht gefunden")
 		return

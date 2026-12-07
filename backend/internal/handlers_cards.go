@@ -1,137 +1,134 @@
 package internal
 
 import (
-	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
+
+	"github.com/go-chi/chi/v5"
 )
 
-// POST /api/v2/columns/{id}/cards   Body: {"title": "...", "description": "..."}
-func (s *Server) createCard(w http.ResponseWriter, r *http.Request) {
-	columnID, err := pathID(r)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "ungültige Spalten-ID")
-		return
-	}
+// --- 📥 Request-Bodies ---
 
-	var in struct {
-		Title       string `json:"title"`
-		Description string `json:"description"`
-	}
-	if err := readJSON(w, r, &in); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+type CreateCardRequest struct {
+	ColumnID    int    `json:"column_id"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Position    int    `json:"position"`
+}
+
+type UpdateCardRequest struct {
+	ID          int    `json:"id"`
+	ColumnID    int    `json:"column_id"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Position    int    `json:"position"`
+}
+
+// GET /api/v2/card/{columnId}   → alle Karten einer Spalte
+func (s *Server) getCards(w http.ResponseWriter, r *http.Request) {
+	columnID, err := strconv.Atoi(chi.URLParam(r, "columnId"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "ungültige columnId")
 		return
 	}
-	in.Title = strings.TrimSpace(in.Title)
-	if in.Title == "" {
-		writeError(w, http.StatusBadRequest, "title darf nicht leer sein")
+	cards, err := s.store.GetCardsByColumnID(r.Context(), columnID)
+	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	if cards == nil {
+		cards = []Card{}
+	}
+	writeJSON(w, http.StatusOK, cards)
+}
+
+// POST /api/v2/card/
+// Body: {"column_id": 1, "title": "Übung 6", "description": "REST-API", "position": 0}
+func (s *Server) createCard(w http.ResponseWriter, r *http.Request) {
+	var req CreateCardRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "ungültiger JSON-Body")
+		return
+	}
+	req.Title = strings.TrimSpace(req.Title)
+	if req.ColumnID <= 0 || req.Title == "" {
+		writeError(w, http.StatusBadRequest, "column_id und title sind Pflicht")
 		return
 	}
 
 	ctx := r.Context()
-	if _, err := s.db.GetColumnByID(ctx, columnID); err != nil {
-		storeError(w, err) // Spalte unbekannt → 404
+	if _, err := s.store.GetColumnByID(ctx, req.ColumnID); err != nil {
+		writeStoreError(w, err) // Spalte gibt es nicht → 404
 		return
 	}
 
-	cards, err := s.db.GetCardsByColumnID(ctx, columnID)
-	if err != nil {
-		storeError(w, err)
-		return
+	// keine Position angegeben → ans Ende der Spalte
+	if req.Position <= 0 {
+		cards, err := s.store.GetCardsByColumnID(ctx, req.ColumnID)
+		if err != nil {
+			writeStoreError(w, err)
+			return
+		}
+		req.Position = len(cards) + 1
 	}
 
-	card, err := s.db.CreateCard(ctx, Card{
-		ColumnID:    columnID,
-		Title:       in.Title,
-		Description: strings.TrimSpace(in.Description),
-		Position:    len(cards) + 1,
+	card, err := s.store.CreateCard(ctx, Card{
+		ColumnID:    req.ColumnID,
+		Title:       req.Title,
+		Description: strings.TrimSpace(req.Description),
+		Position:    req.Position,
 	})
 	if err != nil {
-		storeError(w, err)
+		writeStoreError(w, err)
 		return
 	}
-
-	w.Header().Set("Location", fmt.Sprintf("/api/v2/cards/%d", card.ID))
 	writeJSON(w, http.StatusCreated, card)
 }
 
-// GET /api/v2/cards/{id}
-func (s *Server) getCard(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "ungültige Karten-ID")
-		return
-	}
-	card, err := s.db.GetCardByID(r.Context(), id)
-	if err != nil {
-		storeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, card)
-}
-
-// PUT /api/v2/cards/{id}
-// Body: {"title": "...", "description": "...", "column_id": 2, "position": 1}
+// PUT /api/v2/card/   → ändern und/oder verschieben
+// Body: {"id": 1, "column_id": 2, "title": "…", "description": "…", "position": 1}
 func (s *Server) updateCard(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "ungültige Karten-ID")
+	var req UpdateCardRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "ungültiger JSON-Body")
 		return
 	}
-
-	var in struct {
-		Title       string `json:"title"`
-		Description string `json:"description"`
-		ColumnID    int    `json:"column_id"`
-		Position    int    `json:"position"`
-	}
-	if err := readJSON(w, r, &in); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	in.Title = strings.TrimSpace(in.Title)
-	if in.Title == "" {
-		writeError(w, http.StatusBadRequest, "title darf nicht leer sein")
-		return
-	}
-	if in.Position < 1 {
-		writeError(w, http.StatusBadRequest, "position muss >= 1 sein")
+	req.Title = strings.TrimSpace(req.Title)
+	if req.ID <= 0 || req.ColumnID <= 0 || req.Title == "" || req.Position < 1 {
+		writeError(w, http.StatusBadRequest, "id, column_id, title und position (≥ 1) sind Pflicht")
 		return
 	}
 
 	ctx := r.Context()
-	if _, err := s.db.GetCardByID(ctx, id); err != nil {
-		storeError(w, err) // Karte unbekannt → 404
-		return
-	}
-	if _, err := s.db.GetColumnByID(ctx, in.ColumnID); err != nil {
+	if _, err := s.store.GetColumnByID(ctx, req.ColumnID); err != nil {
 		writeError(w, http.StatusBadRequest, "column_id existiert nicht")
 		return
 	}
 
 	card := Card{
-		ID:          id,
-		ColumnID:    in.ColumnID,
-		Title:       in.Title,
-		Description: strings.TrimSpace(in.Description),
-		Position:    in.Position,
+		ID:          req.ID,
+		ColumnID:    req.ColumnID,
+		Title:       req.Title,
+		Description: strings.TrimSpace(req.Description),
+		Position:    req.Position,
 	}
-	if err := s.db.UpdateCard(ctx, card); err != nil {
-		storeError(w, err)
+	if err := s.store.UpdateCard(ctx, card); err != nil {
+		writeStoreError(w, err) // unbekannte Karten-id → 404
 		return
 	}
 	writeJSON(w, http.StatusOK, card)
 }
 
-// DELETE /api/v2/cards/{id}
+// DELETE /api/v2/card/   Body: {"id": 1}
 func (s *Server) deleteCard(w http.ResponseWriter, r *http.Request) {
-	id, err := pathID(r)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "ungültige Karten-ID")
+	var req DeleteRequest
+	if err := decodeJSON(r, &req); err != nil || req.ID <= 0 {
+		writeError(w, http.StatusBadRequest, "id fehlt oder ist ungültig")
 		return
 	}
-	if err := s.db.DeleteCard(r.Context(), id); err != nil {
-		storeError(w, err)
+	if err := s.store.DeleteCard(r.Context(), req.ID); err != nil {
+		writeStoreError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

@@ -1,0 +1,109 @@
+@base = http://localhost:8080/api/v2
+
+### Alle Spalten von Board 1
+GET {{base}}/column/1
+
+### Spalte anlegen
+POST {{base}}/column/
+Content-Type: application/json
+
+{ "board_id": 1, "name": "Ideen", "position": 4 }
+
+### Spalte ändern
+PUT {{base}}/column/
+Content-Type: application/json
+
+{ "id": 4, "name": "Ideen (neu)", "position": 4 }
+
+### Spalte löschen
+DELETE {{base}}/column/
+Content-Type: application/json
+
+{ "id": 4 }
+
+### Fehlerfall: kaputtes JSON → 400
+POST {{base}}/column/
+Content-Type: application/json
+
+{ "board_id": 1, "name": }
+
+### Fehlerfall: unbekannte id → 404 
+DELETE {{base}}/column/ 
+Content-Type: application/json
+
+{ "id": 999 }
+
+######## Boards #############
+
+### Alle Boards
+GET {{base}}/boards
+
+### Board by ID
+GET {{base}}/board/3
+
+### Board anlegen
+POST {{base}}/board/
+Content-Type: application/json
+
+{ "name": "Projekt 4" }
+
+### Board ändern
+PUT {{base}}/board/
+Content-Type: application/json
+
+{ "id": 3, "name": "Projekt 3"}
+
+### Board löschen
+DELETE {{base}}/board/
+Content-Type: application/json
+
+{ "id": 6}
+
+### Fehlerfall: kaputtes JSON → 400
+POST {{base}}/board/
+Content-Type: application/json
+
+{ "name": }
+
+### Fehlerfall: unbekannte id → 404 
+DELETE {{base}}/board/ 
+Content-Type: application/json
+
+{ "id": 999 }
+
+############## Cards ###########
+
+### Alle cards
+GET {{base}}/card/1
+
+### Card anlegen
+POST {{base}}/card/
+Content-Type: application/json
+
+{ "column_id": 1, "title": "Front- & Backend verbinden", "description": "Verbindung von Frontend und Backend", "position": 0 }
+
+### Card editieren
+PUT {{base}}/card/
+Content-Type: application/json
+
+{ "id": 4, "column_id": 1, "title": "Connect frontend and backend", "description": "Verbindung von Frontend und Backend", "position": 2 }
+
+### Card löschen
+DELETE {{base}}/card/
+Content-Type: application/json
+
+{ "id": 5}
+
+### Fehlerfall: kaputtes JSON → 400
+POST {{base}}/card/
+Content-Type: application/json
+
+{ "name": }
+
+### Fehlerfall: unbekannte id → 404 
+DELETE {{base}}/card/ 
+Content-Type: application/json
+
+{ "id": 999 }
+
+

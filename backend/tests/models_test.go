@@ -1,10 +1,14 @@
-package internal
+package tests
 
-import "testing"
+import (
+	"testing"
+
+	"Uebungsprojekt/backend/internal"
+)
 
 func TestBoardString(t *testing.T) {
 	// Vorbereiten: Ein Board-Objekt erstellen
-	b := Board{ID: 1, Name: "Alpha"}
+	b := internal.Board{ID: 1, Name: "Alpha"}
 
 	// Ausführen: String-Methode aufrufen
 	got := b.String()
@@ -18,7 +22,7 @@ func TestBoardString(t *testing.T) {
 
 func TestColumnString(t *testing.T) {
 	// Vorbereiten: Ein Column-Objekt erstellen
-	c := Column{ID: 2, BoardID: 1, Name: "To Do", Position: 1}
+	c := internal.Column{ID: 2, BoardID: 1, Name: "To Do", Position: 1}
 
 	// Ausführen: String-Methode aufrufen
 	got := c.String()
@@ -32,7 +36,7 @@ func TestColumnString(t *testing.T) {
 
 func TestCardString(t *testing.T) {
 	// Vorbereiten: Ein Card-Objekt erstellen
-	c := Card{ID: 3, ColumnID: 2, Title: "Task", Description: "Nevahh! Do such a thing", Position: 2}
+	c := internal.Card{ID: 3, ColumnID: 2, Title: "Task", Description: "Nevahh! Do such a thing", Position: 2}
 
 	// Ausführen: String-Methode aufrufen
 	got := c.String()

@@ -1,43 +1,49 @@
 package internal
 
-import "net/http"
+import (
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+)
 
 type Server struct {
-	db Store
+	addr  string
+	store Store
 }
 
-func NewServer(db Store) *Server {
-	return &Server{db: db}
-}
+// PrepareServer baut den Router und gibt ihn zurück - er lauscht Nicht selbst.
+func PrepareServer(addr string, store Store) http.Handler {
+	s := &Server{addr: addr, store: store}
 
-// Routen für die API definieren, damit der Server weiß,
-// welche Funktion bei welchem Request aufgerufen werden soll.
-func (s *Server) Routes() http.Handler {
-	mux := http.NewServeMux()
-	const api = "/api/v2"
+	r := chi.NewRouter()
 
-	// 📋 Boards
-	mux.HandleFunc("GET "+api+"/boards", s.listBoards)
-	mux.HandleFunc("POST "+api+"/boards", notImplemented) // TODO Etappe B
-	mux.HandleFunc("GET "+api+"/boards/{id}", s.getBoard)
-	mux.HandleFunc("PUT "+api+"/boards/{id}", notImplemented)    // TODO Etappe B
-	mux.HandleFunc("DELETE "+api+"/boards/{id}", notImplemented) // TODO Etappe B
+	// 🛂 Middleware: läuft bei JEDER Anfrage
+	r.Use(middleware.Logger)                    // Logging
+	r.Use(middleware.Recoverer)                 // Fehler statt Crash
+	r.Use(middleware.Timeout(30 * time.Second)) // Request-Timeout
 
-	// 📑 Spalten
-	mux.HandleFunc("POST "+api+"/boards/{id}/columns", notImplemented) // TODO Etappe B
-	mux.HandleFunc("PUT "+api+"/columns/{id}", notImplemented)         // TODO Etappe B
-	mux.HandleFunc("DELETE "+api+"/columns/{id}", notImplemented)      // TODO Etappe B
+	r.Route("/api/v2", func(r chi.Router) {
+		// 📑 Spalten (heute)
+		r.Get("/column/{boardId}", s.getColumns)
+		r.Post("/column/", s.createColumn)
+		r.Put("/column/", s.updateColumn)
+		r.Delete("/column/", s.deleteColumn)
 
-	// 🃏 Karten
-	mux.HandleFunc("POST "+api+"/columns/{id}/cards", s.createCard)
-	mux.HandleFunc("GET "+api+"/cards/{id}", s.getCard)
-	mux.HandleFunc("PUT "+api+"/cards/{id}", s.updateCard)
-	mux.HandleFunc("DELETE "+api+"/cards/{id}", s.deleteCard)
+		// 📋 Boards (nächster Schritt)
+		r.Get("/boards", s.listBoards)
+		r.Get("/board/{boardId}", s.getBoard)
+		r.Post("/board/", s.createBoard)
+		r.Put("/board/", s.updateBoard)
+		r.Delete("/board/", s.deleteBoard)
 
-	return mux
-}
+		// 🃏 Karten (nächster Schritt)
+		r.Get("/card/{columnId}", s.getCards)
+		r.Post("/card/", s.createCard)
+		r.Put("/card/", s.updateCard)
+		r.Delete("/card/", s.deleteCard)
+	})
 
-// Platzhalter für Routen, die noch fehlen
-func notImplemented(w http.ResponseWriter, r *http.Request) {
-	writeError(w, http.StatusNotImplemented, "noch nicht implementiert")
+	return r
 }

@@ -11,6 +11,10 @@ import (
 )
 
 // --- main: Connect server to database and start server ---
+// @title				Kanban API
+// @version				2.0
+// @description			REST-API für das Kanban-Board (Boards, Spalten, Karten).
+// @BasePath			/api/v2
 func main() {
 	connString := os.Getenv("DATABASE_URL")
 	if connString == "" {
@@ -26,8 +30,8 @@ func main() {
 	}
 	defer db.Close()
 
-	srv := internal.NewServer(db)
+	handler := internal.PrepareServer(":80", db)
 
 	log.Println("🚀 listening on :80")
-	log.Fatal(http.ListenAndServe(":80", srv.Routes()))
+	log.Fatal(http.ListenAndServe(":80", handler))
 }

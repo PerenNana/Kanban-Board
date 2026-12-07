@@ -1,19 +1,23 @@
-package internal
+package tests
 
 import (
 	"context"
-	"errors"
 	"sort"
+
+	"Uebungsprojekt/backend/internal"
 )
 
-var errNotFound = errors.New("not found")
+// Prüft beim Kompilieren, dass der Mock wirklich alle Store-Methoden hat.
+var _ internal.Store = (*mockStore)(nil)
 
 // mockStore hält alle Daten einfach im Arbeitsspeicher (Maps statt Tabellen).
 type mockStore struct {
-	boards     map[int]Board
-	columns    map[int]Column
-	cards      map[int]Card
-	nextCardID int
+	boards       map[int]internal.Board
+	columns      map[int]internal.Column
+	cards        map[int]internal.Card
+	nextBoardID  int
+	nextColumnID int
+	nextCardID   int
 
 	// failOn: Methodenname → Fehler, den diese Methode zurückgeben soll.
 	// So können Tests gezielt Datenbankfehler simulieren.
@@ -28,25 +32,29 @@ func (m *mockStore) fail(method string) error {
 // Jeder Test bekommt einen frischen Mock mit denselben Startdaten.
 func newMockStore() *mockStore {
 	return &mockStore{
-		boards: map[int]Board{
+		boards: map[int]internal.Board{
 			1: {ID: 1, Name: "Testboard"},
 		},
-		columns: map[int]Column{
+		columns: map[int]internal.Column{
 			1: {ID: 1, BoardID: 1, Name: "To Do", Position: 1},
 			2: {ID: 2, BoardID: 1, Name: "Done", Position: 2},
 		},
-		cards: map[int]Card{
+		cards: map[int]internal.Card{
 			1: {ID: 1, ColumnID: 1, Title: "Erste Karte", Description: "Beschreibung", Position: 1},
 		},
-		nextCardID: 2,
+		nextBoardID:  2,
+		nextColumnID: 3,
+		nextCardID:   2,
 	}
 }
 
-func (m *mockStore) ListBoards(ctx context.Context) ([]Board, error) {
+// --- Boards ---
+
+func (m *mockStore) ListBoards(ctx context.Context) ([]internal.Board, error) {
 	if err := m.fail("ListBoards"); err != nil {
 		return nil, err
 	}
-	var out []Board
+	var out []internal.Board
 	for _, b := range m.boards {
 		out = append(out, b)
 	}
@@ -54,33 +62,79 @@ func (m *mockStore) ListBoards(ctx context.Context) ([]Board, error) {
 	return out, nil
 }
 
-func (m *mockStore) GetBoardByID(ctx context.Context, id int) (Board, error) {
+func (m *mockStore) GetBoardByID(ctx context.Context, id int) (internal.Board, error) {
 	if err := m.fail("GetBoardByID"); err != nil {
-		return Board{}, err
+		return internal.Board{}, err
 	}
 	b, ok := m.boards[id]
 	if !ok {
-		return Board{}, errNotFound
+		return internal.Board{}, internal.ErrNotFound
 	}
 	return b, nil
 }
 
-func (m *mockStore) GetColumnByID(ctx context.Context, id int) (Column, error) {
+func (m *mockStore) CreateBoard(ctx context.Context, name string) (internal.Board, error) {
+	if err := m.fail("CreateBoard"); err != nil {
+		return internal.Board{}, err
+	}
+	b := internal.Board{ID: m.nextBoardID, Name: name}
+	m.nextBoardID++
+	m.boards[b.ID] = b
+	return b, nil
+}
+
+func (m *mockStore) UpdateBoard(ctx context.Context, b internal.Board) error {
+	if err := m.fail("UpdateBoard"); err != nil {
+		return err
+	}
+	if _, ok := m.boards[b.ID]; !ok {
+		return internal.ErrNotFound
+	}
+	m.boards[b.ID] = b
+	return nil
+}
+
+// Wie ON DELETE CASCADE in der DB: Spalten und Karten des Boards verschwinden mit.
+func (m *mockStore) DeleteBoard(ctx context.Context, id int) error {
+	if err := m.fail("DeleteBoard"); err != nil {
+		return err
+	}
+	if _, ok := m.boards[id]; !ok {
+		return internal.ErrNotFound
+	}
+	delete(m.boards, id)
+	for colID, col := range m.columns {
+		if col.BoardID != id {
+			continue
+		}
+		for cardID, card := range m.cards {
+			if card.ColumnID == colID {
+				delete(m.cards, cardID)
+			}
+		}
+		delete(m.columns, colID)
+	}
+	return nil
+}
+
+// --- Spalten ---
+
+func (m *mockStore) GetColumnByID(ctx context.Context, id int) (internal.Column, error) {
 	if err := m.fail("GetColumnByID"); err != nil {
-		return Column{}, err
+		return internal.Column{}, err
 	}
 	c, ok := m.columns[id]
 	if !ok {
-		return Column{}, errNotFound
+		return internal.Column{}, internal.ErrNotFound
 	}
 	return c, nil
 }
 
-func (m *mockStore) GetColumnsByBoardID(ctx context.Context, boardID int) ([]Column, error) {
+func (m *mockStore) GetColumnsByBoardID(ctx context.Context, boardID int) ([]internal.Column, error) {
 	if err := m.fail("GetColumnsByBoardID"); err != nil {
 		return nil, err
 	}
-	var out []Column
+	var out []internal.Column
 	for _, c := range m.columns {
 		if c.BoardID == boardID {
 			out = append(out, c)
@@ -90,22 +144,60 @@ func (m *mockStore) GetColumnsByBoardID(ctx context.Context, boardID int) ([]Col
 	return out, nil
 }
 
-func (m *mockStore) GetCardByID(ctx context.Context, id int) (Card, error) {
+func (m *mockStore) CreateColumn(ctx context.Context, col internal.Column) (internal.Column, error) {
+	if err := m.fail("CreateColumn"); err != nil {
+		return internal.Column{}, err
+	}
+	col.ID = m.nextColumnID
+	m.nextColumnID++
+	m.columns[col.ID] = col
+	return col, nil
+}
+
+// Wie in der DB: nur Name und Position werden geändert, board_id bleibt.
+func (m *mockStore) UpdateColumn(ctx context.Context, c internal.Column) error {
+	if err := m.fail("UpdateColumn"); err != nil {
+		return err
+	}
+	existing, ok := m.columns[c.ID]
+	if !ok {
+		return internal.ErrNotFound
+	}
+	existing.Name = c.Name
+	existing.Position = c.Position
+	m.columns[c.ID] = existing
+	return nil
+}
+
+func (m *mockStore) DeleteColumn(ctx context.Context, id int) error {
+	if err := m.fail("DeleteColumn"); err != nil {
+		return err
+	}
+	if _, ok := m.columns[id]; !ok {
+		return internal.ErrNotFound
+	}
+	delete(m.columns, id)
+	return nil
+}
+
+// --- Karten ---
+
+func (m *mockStore) GetCardByID(ctx context.Context, id int) (internal.Card, error) {
 	if err := m.fail("GetCardByID"); err != nil {
-		return Card{}, err
+		return internal.Card{}, err
 	}
 	c, ok := m.cards[id]
 	if !ok {
-		return Card{}, errNotFound
+		return internal.Card{}, internal.ErrNotFound
 	}
 	return c, nil
 }
 
-func (m *mockStore) GetCardsByColumnID(ctx context.Context, columnID int) ([]Card, error) {
+func (m *mockStore) GetCardsByColumnID(ctx context.Context, columnID int) ([]internal.Card, error) {
 	if err := m.fail("GetCardsByColumnID"); err != nil {
 		return nil, err
 	}
-	var out []Card
+	var out []internal.Card
 	for _, c := range m.cards {
 		if c.ColumnID == columnID {
 			out = append(out, c)
@@ -115,9 +207,9 @@ func (m *mockStore) GetCardsByColumnID(ctx context.Context, columnID int) ([]Car
 	return out, nil
 }
 
-func (m *mockStore) CreateCard(ctx context.Context, c Card) (Card, error) {
+func (m *mockStore) CreateCard(ctx context.Context, c internal.Card) (internal.Card, error) {
 	if err := m.fail("CreateCard"); err != nil {
-		return Card{}, err
+		return internal.Card{}, err
 	}
 	c.ID = m.nextCardID
 	m.nextCardID++
@@ -125,13 +217,24 @@ func (m *mockStore) CreateCard(ctx context.Context, c Card) (Card, error) {
 	return c, nil
 }
 
-func (m *mockStore) UpdateCard(ctx context.Context, c Card) error {
+func (m *mockStore) UpdateCard(ctx context.Context, c internal.Card) error {
 	if err := m.fail("UpdateCard"); err != nil {
 		return err
 	}
 	if _, ok := m.cards[c.ID]; !ok {
-		return errNotFound
+		return internal.ErrNotFound
 	}
 	m.cards[c.ID] = c
+	return nil
+}
+
+func (m *mockStore) DeleteCard(ctx context.Context, id int) error {
+	if err := m.fail("DeleteCard"); err != nil {
+		return err
+	}
+	if _, ok := m.cards[id]; !ok {
+		return internal.ErrNotFound
+	}
+	delete(m.cards, id)
 	return nil
 }
