@@ -18,6 +18,13 @@ type UpdateBoardRequest struct {
 }
 
 // GET /api/v2/boards   → alle Boards (Übersichtsseite)
+// listBoards godoc
+// @Summary      Alle Boards
+// @Tags         boards
+// @Produce      json
+// @Success      200      {array}   Board
+// @Failure      400      {object}  ErrorResponse
+// @Router       /boards [get]
 func (s *Server) listBoards(w http.ResponseWriter, r *http.Request) {
 	boards, err := s.store.ListBoards(r.Context())
 	if err != nil {
@@ -31,6 +38,14 @@ func (s *Server) listBoards(w http.ResponseWriter, r *http.Request) {
 }
 
 // GET /api/v2/board/{boardId}   → ein Board
+// getBoard godoc
+// @Summary      Ein Board
+// @Tags         boards
+// @Produce      json
+// @Param        boardId  path      int  true  "Board-ID"
+// @Success      200      {object}   Board
+// @Failure      400      {object}  ErrorResponse
+// @Router       /board/{boardId} [get]
 func (s *Server) getBoard(w http.ResponseWriter, r *http.Request) {
 	boardID, err := strconv.Atoi(chi.URLParam(r, "boardId"))
 	if err != nil {
@@ -46,6 +61,14 @@ func (s *Server) getBoard(w http.ResponseWriter, r *http.Request) {
 }
 
 // POST /api/v2/board/   Body: {"name": "Uni"}
+// createBoard godoc
+// @Summary      Board anlegen
+// @Tags         boards
+// @Produce      json
+// @Param        request  body      CreateBoardRequest  true  "Neues Board"
+// @Success      201      {object}  Board
+// @Failure      400      {object}  ErrorResponse
+// @Router       /board/ [post]
 func (s *Server) createBoard(w http.ResponseWriter, r *http.Request) {
 	var req CreateBoardRequest
 	if err := decodeJSON(r, &req); err != nil {
@@ -67,6 +90,15 @@ func (s *Server) createBoard(w http.ResponseWriter, r *http.Request) {
 }
 
 // PUT /api/v2/board/   Body: {"id": 2, "name": "Uni (WS 26/27)"}   → umbenennen
+// updateBoard godoc
+// @Summary      Board umbenennen
+// @Tags         boards
+// @Produce      json
+// @Param        request  body      UpdateBoardRequest  true  "Board"
+// @Success      200      {object}   Board
+// @Failure      400      {object}  ErrorResponse
+// @Failure      404      {object}  ErrorResponse
+// @Router       /board/ [put]
 func (s *Server) updateBoard(w http.ResponseWriter, r *http.Request) {
 	var req UpdateBoardRequest
 	if err := decodeJSON(r, &req); err != nil {
@@ -88,6 +120,15 @@ func (s *Server) updateBoard(w http.ResponseWriter, r *http.Request) {
 }
 
 // DELETE /api/v2/board/   Body: {"id": 2}   → Board + Spalten + Karten (CASCADE 🌊)
+// deleteBoard godoc
+// @Summary      Board löschen
+// @Tags         boards
+// @Produce      json
+// @Param        request  body      DeleteRequest  true  "ID"
+// @Success      204      "gelöscht"
+// @Failure      400      {object}  ErrorResponse
+// @Failure      404      {object}  ErrorResponse
+// @Router       /board/ [delete]
 func (s *Server) deleteBoard(w http.ResponseWriter, r *http.Request) {
 	var req DeleteRequest
 	if err := decodeJSON(r, &req); err != nil || req.ID <= 0 {

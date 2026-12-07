@@ -26,6 +26,14 @@ type UpdateCardRequest struct {
 }
 
 // GET /api/v2/card/{columnId}   → alle Karten einer Spalte
+// getCards godoc
+// @Summary      Karten einer Spalte
+// @Tags         cards
+// @Produce      json
+// @Param        columnId  path     int  true  "Spalten-ID"
+// @Success      200      {array}   Card
+// @Failure      400      {object}  ErrorResponse
+// @Router       /card/{columnId} [get]
 func (s *Server) getCards(w http.ResponseWriter, r *http.Request) {
 	columnID, err := strconv.Atoi(chi.URLParam(r, "columnId"))
 	if err != nil {
@@ -45,6 +53,14 @@ func (s *Server) getCards(w http.ResponseWriter, r *http.Request) {
 
 // POST /api/v2/card/
 // Body: {"column_id": 1, "title": "Übung 6", "description": "REST-API", "position": 0}
+// createCard godoc
+// @Summary      Karte anlegen
+// @Tags         cards
+// @Produce      json
+// @Param        request  body      CreateCardRequest  true  "Neue Karte"
+// @Success      201      {object}   Card
+// @Failure      400      {object}  ErrorResponse
+// @Router       /card/ [post]
 func (s *Server) createCard(w http.ResponseWriter, r *http.Request) {
 	var req CreateCardRequest
 	if err := decodeJSON(r, &req); err != nil {
@@ -88,6 +104,15 @@ func (s *Server) createCard(w http.ResponseWriter, r *http.Request) {
 
 // PUT /api/v2/card/   → ändern und/oder verschieben
 // Body: {"id": 1, "column_id": 2, "title": "…", "description": "…", "position": 1}
+// updateCards godoc
+// @Summary      Karte ändern/verschieben
+// @Tags         cards
+// @Produce      json
+// @Param        request  body      UpdateCardRequest  true  "Karte"
+// @Success      200      {array}   Card
+// @Failure      400      {object}  ErrorResponse
+// @Failure      404      {object}  ErrorResponse
+// @Router       /card/ [put]
 func (s *Server) updateCard(w http.ResponseWriter, r *http.Request) {
 	var req UpdateCardRequest
 	if err := decodeJSON(r, &req); err != nil {
@@ -121,6 +146,15 @@ func (s *Server) updateCard(w http.ResponseWriter, r *http.Request) {
 }
 
 // DELETE /api/v2/card/   Body: {"id": 1}
+// deleteCard godoc
+// @Summary      Karte löschen
+// @Tags         cards
+// @Produce      json
+// @Param        request  body      DeleteRequest  true  "ID"
+// @Success      204      "gelöscht"
+// @Failure      400      {object}  ErrorResponse
+// @Failure      404      {object}  ErrorResponse
+// @Router       /card/ [delete]
 func (s *Server) deleteCard(w http.ResponseWriter, r *http.Request) {
 	var req DeleteRequest
 	if err := decodeJSON(r, &req); err != nil || req.ID <= 0 {

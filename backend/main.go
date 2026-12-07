@@ -7,6 +7,7 @@ import (
 	"os"
 	"time"
 
+	_ "Uebungsprojekt/backend/docs"
 	"Uebungsprojekt/backend/internal"
 )
 
