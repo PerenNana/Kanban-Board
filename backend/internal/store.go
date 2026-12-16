@@ -9,10 +9,17 @@ var ErrNotFound = errors.New("not found")
 
 // Store beschreibt alles, was der Server von einer Datenbank braucht.
 type Store interface {
-	// Boards
-	ListBoards(ctx context.Context) ([]Board, error)
+
+	// Users
+	CreateUser(ctx context.Context, username, passwordHash string) (User, error)
+	UserExists(ctx context.Context, username string) (bool, error)
+	GetUserByUsername(ctx context.Context, username string) (User, error)
+	GetUserByID(ctx context.Context, id int) (User, error)
+
+	// Boards - jetzt mit Besitzer (UserID)
+	ListBoards(ctx context.Context, userID int) ([]Board, error)
 	GetBoardByID(ctx context.Context, id int) (Board, error)
-	CreateBoard(ctx context.Context, name string) (Board, error)
+	CreateBoard(ctx context.Context, userID int, name string) (Board, error)
 	UpdateBoard(ctx context.Context, b Board) error
 	DeleteBoard(ctx context.Context, id int) error
 

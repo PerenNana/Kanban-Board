@@ -2,9 +2,17 @@ package internal
 
 import "fmt"
 
+type User struct {
+	ID       int    `json:"id"`
+	Username string `json:"username"`
+	// PasswordHash wird nicht in JSON ausgegeben, daher das `json:"-"` Tag
+	PasswordHash string `json:"-"`
+}
+
 type Board struct {
-	ID   int    `json:"id"`
-	Name string `json:"name"`
+	ID     int    `json:"id"`
+	UserID int    `json:"user_id"`
+	Name   string `json:"name"`
 }
 
 type Column struct {

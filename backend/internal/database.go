@@ -89,12 +89,11 @@ func (db *DB) DeleteCard(ctx context.Context, id int) error {
 	return nil
 }
 
-func (db *DB) CreateBoard(ctx context.Context, name string) (Board, error) {
-	var b Board
+func (db *DB) CreateBoard(ctx context.Context, userID int, name string) (Board, error) {
+	b := Board{UserID: userID, Name: name}
 	err := db.pool.QueryRow(ctx,
-		`INSERT INTO boards (name) VALUES ($1) RETURNING id, name`,
-		name,
-	).Scan(&b.ID, &b.Name)
+		`INSERT INTO boards (user_id, name) VALUES ($1, $2) RETURNING id`, userID, name,
+	).Scan(&b.ID)
 	if err != nil {
 		return Board{}, fmt.Errorf("CreateBoard: %w", err)
 	}
@@ -112,8 +111,9 @@ func (db *DB) CreateColumn(ctx context.Context, col Column) (Column, error) {
 	return col, nil
 }
 
-func (db *DB) ListBoards(ctx context.Context) ([]Board, error) {
-	rows, err := db.pool.Query(ctx, `SELECT id, name FROM boards ORDER BY id`)
+func (db *DB) ListBoards(ctx context.Context, userID int) ([]Board, error) {
+	rows, err := db.pool.Query(ctx,
+		`SELECT id, user_id, name FROM boards WHERE user_id = $1 ORDER BY id`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("ListBoards: %w", err)
 	}
@@ -122,7 +122,7 @@ func (db *DB) ListBoards(ctx context.Context) ([]Board, error) {
 	var boards []Board
 	for rows.Next() {
 		var b Board
-		if err := rows.Scan(&b.ID, &b.Name); err != nil {
+		if err := rows.Scan(&b.ID, &b.UserID, &b.Name); err != nil {
 			return nil, fmt.Errorf("ListBoards scan: %w", err)
 		}
 		boards = append(boards, b)
@@ -173,8 +173,8 @@ func (db *DB) GetCardsByColumnID(ctx context.Context, columnID int) ([]Card, err
 func (db *DB) GetBoardByID(ctx context.Context, id int) (Board, error) {
 	var b Board
 	err := db.pool.QueryRow(ctx,
-		`SELECT id, name FROM boards WHERE id = $1`, id,
-	).Scan(&b.ID, &b.Name)
+		`SELECT id, user_id, name FROM boards WHERE id = $1`, id,
+	).Scan(&b.ID, &b.UserID, &b.Name)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Board{}, fmt.Errorf("GetBoardByID: %w", ErrNotFound)
@@ -243,4 +243,55 @@ func (db *DB) DeleteBoard(ctx context.Context, id int) error {
 		return fmt.Errorf("DeleteBoard: %w", ErrNotFound)
 	}
 	return nil
+}
+
+func (db *DB) CreateUser(ctx context.Context, username, passwordHash string) (User, error) {
+	u := User{Username: username, PasswordHash: passwordHash}
+	err := db.pool.QueryRow(ctx,
+		`INSERT INTO users (username, password_hash) VALUES ($1, $2) RETURNING id`,
+		username, passwordHash,
+	).Scan(&u.ID)
+	if err != nil {
+		return User{}, fmt.Errorf("CreateUser: %w", err)
+	}
+	return u, nil
+}
+
+func (db *DB) UserExists(ctx context.Context, username string) (bool, error) {
+	var exists bool
+	err := db.pool.QueryRow(ctx,
+		`SELECT EXISTS (SELECT 1 FROM users WHERE username = $1)`, username,
+	).Scan(&exists)
+	if err != nil {
+		return false, fmt.Errorf("UserExists: %w", err)
+	}
+	return exists, nil
+}
+
+func (db *DB) GetUserByUsername(ctx context.Context, username string) (User, error) {
+	var u User
+	err := db.pool.QueryRow(ctx,
+		`SELECT id, username, password_hash FROM users WHERE username = $1`, username,
+	).Scan(&u.ID, &u.Username, &u.PasswordHash)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return User{}, fmt.Errorf("GetUserByUsername: %w", ErrNotFound)
+		}
+		return User{}, fmt.Errorf("GetUserByUsername: %w", err)
+	}
+	return u, nil
+}
+
+func (db *DB) GetUserByID(ctx context.Context, id int) (User, error) {
+	var u User
+	err := db.pool.QueryRow(ctx,
+		`SELECT id, username, password_hash FROM users WHERE id = $1`, id,
+	).Scan(&u.ID, &u.Username, &u.PasswordHash)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return User{}, fmt.Errorf("GetUserByID: %w", ErrNotFound)
+		}
+		return User{}, fmt.Errorf("GetUserByID: %w", err)
+	}
+	return u, nil
 }
