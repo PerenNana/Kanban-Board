@@ -31,7 +31,12 @@ func main() {
 	}
 	defer db.Close()
 
-	handler := internal.PrepareServer(":80", db)
+	secret := os.Getenv("AUTH_SECRET")
+	if secret == "" {
+		log.Fatal("AUTH_SECRET env var not set")
+	}
+
+	handler := internal.PrepareServer(":80", db, []byte(secret))
 
 	log.Println("🚀 listening on :80")
 	log.Fatal(http.ListenAndServe(":80", handler))

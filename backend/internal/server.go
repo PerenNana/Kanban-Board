@@ -10,13 +10,14 @@ import (
 )
 
 type Server struct {
-	addr  string
-	store Store
+	addr   string
+	store  Store
+	secret []byte
 }
 
 // PrepareServer baut den Router und gibt ihn zurück - er lauscht Nicht selbst.
-func PrepareServer(addr string, store Store) http.Handler {
-	s := &Server{addr: addr, store: store}
+func PrepareServer(addr string, store Store, secret []byte) http.Handler {
+	s := &Server{addr: addr, store: store, secret: secret}
 
 	r := chi.NewRouter()
 
