@@ -54,6 +54,14 @@ func (s *Server) getColumns(w http.ResponseWriter, r *http.Request) {
 		columns = []Column{} // [] statt null
 	}
 
+	ctx := r.Context()
+	userID := userIDFrom(r)
+	// 1. Ist der Board meiner?
+	if err := s.checkBoard(ctx, userID, boardID); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+
 	// 4. 📤 JSON zurück
 	writeJSON(w, http.StatusOK, columns)
 }
@@ -86,6 +94,14 @@ func (s *Server) createColumn(w http.ResponseWriter, r *http.Request) {
 		Position: req.Position,
 	})
 	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	ctx := r.Context()
+	userID := userIDFrom(r)
+
+	// 1. Ist der Board meiner?
+	if err := s.checkBoard(ctx, userID, req.BoardID); err != nil {
 		writeStoreError(w, err)
 		return
 	}
@@ -131,6 +147,13 @@ func (s *Server) updateColumn(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
+
+	userID := userIDFrom(r)
+	// 1. Ist die Spalte meine?
+	if err := s.checkColumn(ctx, userID, req.ID); err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, col)
 }
 
@@ -151,6 +174,13 @@ func (s *Server) deleteColumn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.store.DeleteColumn(r.Context(), req.ID); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	ctx := r.Context()
+	userID := userIDFrom(r)
+	// 1. Ist die Spalte meine?
+	if err := s.checkColumn(ctx, userID, req.ID); err != nil {
 		writeStoreError(w, err)
 		return
 	}

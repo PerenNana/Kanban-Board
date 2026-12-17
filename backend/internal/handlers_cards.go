@@ -48,6 +48,13 @@ func (s *Server) getCards(w http.ResponseWriter, r *http.Request) {
 	if cards == nil {
 		cards = []Card{}
 	}
+	ctx := r.Context()
+	userID := userIDFrom(r)
+	// 1. Ist die Karte meine?
+	if err := s.checkColumn(ctx, userID, columnID); err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, cards)
 }
 
@@ -74,6 +81,7 @@ func (s *Server) createCard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
+
 	if _, err := s.store.GetColumnByID(ctx, req.ColumnID); err != nil {
 		writeStoreError(w, err) // Spalte gibt es nicht → 404
 		return
@@ -96,6 +104,12 @@ func (s *Server) createCard(w http.ResponseWriter, r *http.Request) {
 		Position:    req.Position,
 	})
 	if err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	userID := userIDFrom(r)
+	// 1. Ist die Karte meine?
+	if err := s.checkColumn(ctx, userID, req.ColumnID); err != nil {
 		writeStoreError(w, err)
 		return
 	}
@@ -126,7 +140,16 @@ func (s *Server) updateCard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
-	if _, err := s.store.GetColumnByID(ctx, req.ColumnID); err != nil {
+	userID := userIDFrom(r)
+
+	// 1. Ist die Karte meine?
+	if err := s.checkCard(ctx, userID, req.ID); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+
+	// 2. Ist die ZIEL-Spalte auch meine?
+	if err := s.checkColumn(ctx, userID, req.ColumnID); err != nil {
 		writeError(w, http.StatusBadRequest, "column_id existiert nicht")
 		return
 	}
@@ -162,6 +185,13 @@ func (s *Server) deleteCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.store.DeleteCard(r.Context(), req.ID); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	ctx := r.Context()
+	userID := userIDFrom(r)
+	// 1. Ist die Karte meine?
+	if err := s.checkCard(ctx, userID, req.ID); err != nil {
 		writeStoreError(w, err)
 		return
 	}

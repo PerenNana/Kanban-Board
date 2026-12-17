@@ -26,7 +26,7 @@ type UpdateBoardRequest struct {
 // @Failure      400      {object}  ErrorResponse
 // @Router       /boards [get]
 func (s *Server) listBoards(w http.ResponseWriter, r *http.Request) {
-	boards, err := s.store.ListBoards(r.Context())
+	boards, err := s.store.ListBoards(r.Context(), userIDFrom(r))
 	if err != nil {
 		writeStoreError(w, err)
 		return
@@ -57,6 +57,13 @@ func (s *Server) getBoard(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err) // unbekannt → 404
 		return
 	}
+	ctx := r.Context()
+	userID := userIDFrom(r)
+	// 1. Ist der Board meiner?
+	if err := s.checkBoard(ctx, userID, boardID); err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, board)
 }
 
@@ -81,7 +88,7 @@ func (s *Server) createBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	board, err := s.store.CreateBoard(r.Context(), req.Name)
+	board, err := s.store.CreateBoard(r.Context(), userIDFrom(r), req.Name)
 	if err != nil {
 		writeStoreError(w, err)
 		return
@@ -116,6 +123,13 @@ func (s *Server) updateBoard(w http.ResponseWriter, r *http.Request) {
 		writeStoreError(w, err)
 		return
 	}
+	ctx := r.Context()
+	userID := userIDFrom(r)
+	// 1. Ist der Board meiner?
+	if err := s.checkBoard(ctx, userID, req.ID); err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, board)
 }
 
@@ -136,6 +150,14 @@ func (s *Server) deleteBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.store.DeleteBoard(r.Context(), req.ID); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+	ctx := r.Context()
+	userID := userIDFrom(r)
+
+	// 1. Ist der Board meiner?
+	if err := s.checkBoard(ctx, userID, req.ID); err != nil {
 		writeStoreError(w, err)
 		return
 	}
