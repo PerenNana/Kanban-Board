@@ -1,6 +1,7 @@
 package internal
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
@@ -13,6 +14,8 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 )
+
+type ctxKey struct{}
 
 const tokenLifetime = 24 * time.Hour
 
@@ -87,4 +90,23 @@ func (s *Server) getUserIDFromAuthToken(r *http.Request) (int, error) {
 		return 0, errInvalidToken
 	}
 	return s.parseToken(token)
+}
+
+// 🛂 Türsteher: nur mit gültigem Token weiter
+func (s *Server) requireAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		userID, err := s.getUserIDFromAuthToken(r)
+		if err != nil {
+			writeError(w, http.StatusUnauthorized, "nicht eingeloggt")
+			return
+		}
+		ctx := context.WithValue(r.Context(), ctxKey{}, userID)
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+// 🎒 userID im Handler abholen
+func userIDFrom(r *http.Request) int {
+	id, _ := r.Context().Value(ctxKey{}).(int)
+	return id
 }

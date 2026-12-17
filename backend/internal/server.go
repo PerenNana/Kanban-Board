@@ -27,24 +27,35 @@ func PrepareServer(addr string, store Store, secret []byte) http.Handler {
 	r.Use(middleware.Timeout(30 * time.Second)) // Request-Timeout
 
 	r.Route("/api/v2", func(r chi.Router) {
-		// 📑 Spalten (heute)
-		r.Get("/column/{boardId}", s.getColumns)
-		r.Post("/column/", s.createColumn)
-		r.Put("/column/", s.updateColumn)
-		r.Delete("/column/", s.deleteColumn)
+		// Öffentlich
+		r.Post("/auth/register", s.register)
+		r.Post("/auth/login", s.login)
 
-		// 📋 Boards (nächster Schritt)
-		r.Get("/boards", s.listBoards)
-		r.Get("/board/{boardId}", s.getBoard)
-		r.Post("/board/", s.createBoard)
-		r.Put("/board/", s.updateBoard)
-		r.Delete("/board/", s.deleteBoard)
+		// Nur mit gültigem Token
+		r.Group(func(r chi.Router) {
+			r.Use(s.requireAuth)
 
-		// 🃏 Karten (nächster Schritt)
-		r.Get("/card/{columnId}", s.getCards)
-		r.Post("/card/", s.createCard)
-		r.Put("/card/", s.updateCard)
-		r.Delete("/card/", s.deleteCard)
+			r.Get("/aut/verify", s.verify)
+
+			// 📑 Spalten (heute)
+			r.Get("/column/{boardId}", s.getColumns)
+			r.Post("/column/", s.createColumn)
+			r.Put("/column/", s.updateColumn)
+			r.Delete("/column/", s.deleteColumn)
+
+			// 📋 Boards (nächster Schritt)
+			r.Get("/boards", s.listBoards)
+			r.Get("/board/{boardId}", s.getBoard)
+			r.Post("/board/", s.createBoard)
+			r.Put("/board/", s.updateBoard)
+			r.Delete("/board/", s.deleteBoard)
+
+			// 🃏 Karten (nächster Schritt)
+			r.Get("/card/{columnId}", s.getCards)
+			r.Post("/card/", s.createCard)
+			r.Put("/card/", s.updateCard)
+			r.Delete("/card/", s.deleteCard)
+		})
 	})
 
 	// Swagger UI
