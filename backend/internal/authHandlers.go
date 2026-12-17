@@ -81,7 +81,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 
 // GET /api/v2/auth/verify   (Token im Header)
 func (s *Server) verify(w http.ResponseWriter, r *http.Request) {
-	user, err := s.store.GetUserByID(r.Context(), userIDFarom(r))
+	user, err := s.store.GetUserByID(r.Context(), userIDFrom(r))
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, "Nutzer existiert nicht mehr")
 		return
