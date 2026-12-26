@@ -1,4 +1,10 @@
 services:
+  frontend: 
+    build: ./frontend
+    networks:
+      - private
+    restart: on-failure
+
   web: 
     build: ./backend
     environment:
@@ -19,6 +25,9 @@ services:
     networks: 
       - private 
       - public
+    depends_on:
+      - web
+      - frontend
 
   database:  
     image: postgres:16

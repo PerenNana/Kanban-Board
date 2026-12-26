@@ -1,3 +1,5 @@
 :80 {
-    reverse_proxy web:80
+    reverse_proxy /api/*       web:80
+    reverse_proxy /swagger/*   web:80
+    reverse_proxy *            frontend:80
 }
