@@ -1,5 +1,66 @@
 @base = http://localhost:8080/api/v2
 
+### Login mit Seed-Nutzer
+## einer Anfrage einen Namen geben
+# @name login
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "username": "test", "password": "password123" }
+
+### Token aus der Login-Antwort merken
+## Danach einen Wert (den Token) aus ihrer Antwort auslesen
+@token = {{login.response.body.token}}
+
+### Wer bin ich?
+GET {{base}}/auth/verify
+Authorization: Bearer {{token}}
+
+### Meine Boards
+GET {{base}}/boards
+Authorization: Bearer {{token}}
+
+### Ohne Token - 401
+GET {{base}}/boards
+
+### Gefälschtes Token - 401
+GET {{base}}/boards
+Authorization: Bearer MTo5OTk5OTk5OTk5.falsch
+
+### Zweiten Nutzer registrieren
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{ "username": "anna", "password": "geheim123" }
+
+### Gleicher Name nochmal - 409
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{ "username": "anna", "password": "geheim1234" }
+
+### Als anna einloggen
+# @name loginAnna
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "username": "anna", "password": "geheim1234" }
+
+###
+@tokenAnna = {{loginAnna.response.body.token}}
+
+### anna sieht keine Boards
+GET {{base}}/boards
+Authorization: Bearer {{tokenAnna}}
+
+### anna fragt fremdes Board 1 an - 404 (nicht 403!)
+GET {{base}}/board/1
+Authorization: Bearer {{tokenAnna}}
+
+### anna will fremde Spalten sehen - 404
+GET {{base}}/column/1
+Authorization: Bearer {{tokenAnna}}
+
 ### Alle Spalten von Board 1
 GET {{base}}/column/1
 

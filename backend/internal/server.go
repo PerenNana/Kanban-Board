@@ -35,7 +35,7 @@ func PrepareServer(addr string, store Store, secret []byte) http.Handler {
 		r.Group(func(r chi.Router) {
 			r.Use(s.requireAuth)
 
-			r.Get("/aut/verify", s.verify)
+			r.Get("/auth/verify", s.verify)
 
 			// 📑 Spalten (heute)
 			r.Get("/column/{boardId}", s.getColumns)
