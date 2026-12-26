@@ -44,8 +44,17 @@ func (s *Server) getColumns(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 3. 🗄️ Store abfragen
-	columns, err := s.store.GetColumnsByBoardID(r.Context(), boardID)
+	ctx := r.Context()
+	userID := userIDFrom(r)
+
+	// 3. 🛂 Ist das Board meins?
+	if err := s.checkBoard(ctx, userID, boardID); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+
+	// 4. 🗄️ Store abfragen
+	columns, err := s.store.GetColumnsByBoardID(ctx, boardID)
 	if err != nil {
 		writeStoreError(w, err)
 		return
@@ -54,15 +63,7 @@ func (s *Server) getColumns(w http.ResponseWriter, r *http.Request) {
 		columns = []Column{} // [] statt null
 	}
 
-	ctx := r.Context()
-	userID := userIDFrom(r)
-	// 1. Ist der Board meiner?
-	if err := s.checkBoard(ctx, userID, boardID); err != nil {
-		writeStoreError(w, err)
-		return
-	}
-
-	// 4. 📤 JSON zurück
+	// 5. 📤 JSON zurück
 	writeJSON(w, http.StatusOK, columns)
 }
 
@@ -88,20 +89,22 @@ func (s *Server) createColumn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	col, err := s.store.CreateColumn(r.Context(), Column{
+	ctx := r.Context()
+	userID := userIDFrom(r)
+
+	// 1. Ist das Ziel-Board meins? Erst prüfen, DANN anlegen
+	if err := s.checkBoard(ctx, userID, req.BoardID); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+
+	// 2. Anlegen
+	col, err := s.store.CreateColumn(ctx, Column{
 		BoardID:  req.BoardID,
 		Name:     req.Name,
 		Position: req.Position,
 	})
 	if err != nil {
-		writeStoreError(w, err)
-		return
-	}
-	ctx := r.Context()
-	userID := userIDFrom(r)
-
-	// 1. Ist der Board meiner?
-	if err := s.checkBoard(ctx, userID, req.BoardID); err != nil {
 		writeStoreError(w, err)
 		return
 	}
@@ -132,25 +135,27 @@ func (s *Server) updateColumn(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
+	userID := userIDFrom(r)
+
+	// 1. Ist die Spalte meine? Erst prüfen, DANN ändern (unbekannt oder fremd → 404)
+	if err := s.checkColumn(ctx, userID, req.ID); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+
+	// 2. Ändern
 	if err := s.store.UpdateColumn(ctx, Column{
 		ID:       req.ID,
 		Name:     req.Name,
 		Position: req.Position,
 	}); err != nil {
-		writeStoreError(w, err) // unbekannte id → 404
-		return
-	}
-
-	// aktuellen Stand zurückgeben (inkl. board_id)
-	col, err := s.store.GetColumnByID(ctx, req.ID)
-	if err != nil {
 		writeStoreError(w, err)
 		return
 	}
 
-	userID := userIDFrom(r)
-	// 1. Ist die Spalte meine?
-	if err := s.checkColumn(ctx, userID, req.ID); err != nil {
+	// 3. Aktuellen Stand zurückgeben (inkl. board_id)
+	col, err := s.store.GetColumnByID(ctx, req.ID)
+	if err != nil {
 		writeStoreError(w, err)
 		return
 	}
@@ -173,14 +178,17 @@ func (s *Server) deleteColumn(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "id fehlt oder ist ungültig")
 		return
 	}
-	if err := s.store.DeleteColumn(r.Context(), req.ID); err != nil {
+	ctx := r.Context()
+	userID := userIDFrom(r)
+
+	// 1. Ist die Spalte meine? Erst prüfen, DANN löschen
+	if err := s.checkColumn(ctx, userID, req.ID); err != nil {
 		writeStoreError(w, err)
 		return
 	}
-	ctx := r.Context()
-	userID := userIDFrom(r)
-	// 1. Ist die Spalte meine?
-	if err := s.checkColumn(ctx, userID, req.ID); err != nil {
+
+	// 2. Löschen
+	if err := s.store.DeleteColumn(ctx, req.ID); err != nil {
 		writeStoreError(w, err)
 		return
 	}

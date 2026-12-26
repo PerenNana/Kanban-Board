@@ -4,17 +4,48 @@ import (
 	"context"
 	"sort"
 
+	"golang.org/x/crypto/bcrypt"
+
 	"Uebungsprojekt/backend/internal"
 )
 
 // Prüft beim Kompilieren, dass der Mock wirklich alle Store-Methoden hat.
 var _ internal.Store = (*mockStore)(nil)
 
+// --- Testnutzer ---
+//
+// Nutzer 1 "test" besitzt Board 1 (mit Spalten 1+2 und Karte 1) und das leere Board 3.
+// Nutzer 2 "anna" besitzt Board 2 (mit Spalte 3 und Karte 2).
+// So kann jeder Test prüfen, dass man nur an die EIGENEN Daten kommt.
+const (
+	testUser     = "test"
+	testPassword = "password123"
+	annaUser     = "anna"
+	annaPassword = "geheim123"
+)
+
+// bcrypt mit MinCost, damit die Tests schnell bleiben (echter Server: Cost 10).
+// Die Hashes werden nur einmal beim Start berechnet.
+var (
+	testHash = mustHash(testPassword)
+	annaHash = mustHash(annaPassword)
+)
+
+func mustHash(pw string) string {
+	h, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.MinCost)
+	if err != nil {
+		panic(err)
+	}
+	return string(h)
+}
+
 // mockStore hält alle Daten einfach im Arbeitsspeicher (Maps statt Tabellen).
 type mockStore struct {
+	users        map[int]internal.User
 	boards       map[int]internal.Board
 	columns      map[int]internal.Column
 	cards        map[int]internal.Card
+	nextUserID   int
 	nextBoardID  int
 	nextColumnID int
 	nextCardID   int
@@ -32,31 +63,89 @@ func (m *mockStore) fail(method string) error {
 // Jeder Test bekommt einen frischen Mock mit denselben Startdaten.
 func newMockStore() *mockStore {
 	return &mockStore{
+		users: map[int]internal.User{
+			1: {ID: 1, Username: testUser, PasswordHash: testHash},
+			2: {ID: 2, Username: annaUser, PasswordHash: annaHash},
+		},
 		boards: map[int]internal.Board{
-			1: {ID: 1, Name: "Testboard"},
+			1: {ID: 1, UserID: 1, Name: "Testboard"},
+			2: {ID: 2, UserID: 2, Name: "Annas Board"},
+			3: {ID: 3, UserID: 1, Name: "Leeres Board"},
 		},
 		columns: map[int]internal.Column{
 			1: {ID: 1, BoardID: 1, Name: "To Do", Position: 1},
 			2: {ID: 2, BoardID: 1, Name: "Done", Position: 2},
+			3: {ID: 3, BoardID: 2, Name: "Annas Spalte", Position: 1},
 		},
 		cards: map[int]internal.Card{
 			1: {ID: 1, ColumnID: 1, Title: "Erste Karte", Description: "Beschreibung", Position: 1},
+			2: {ID: 2, ColumnID: 3, Title: "Annas Karte", Description: "privat", Position: 1},
 		},
-		nextBoardID:  2,
-		nextColumnID: 3,
-		nextCardID:   2,
+		nextUserID:   3,
+		nextBoardID:  4,
+		nextColumnID: 4,
+		nextCardID:   3,
 	}
+}
+
+// --- Nutzer ---
+
+func (m *mockStore) CreateUser(ctx context.Context, username, passwordHash string) (internal.User, error) {
+	if err := m.fail("CreateUser"); err != nil {
+		return internal.User{}, err
+	}
+	u := internal.User{ID: m.nextUserID, Username: username, PasswordHash: passwordHash}
+	m.nextUserID++
+	m.users[u.ID] = u
+	return u, nil
+}
+
+func (m *mockStore) UserExists(ctx context.Context, username string) (bool, error) {
+	if err := m.fail("UserExists"); err != nil {
+		return false, err
+	}
+	for _, u := range m.users {
+		if u.Username == username {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (m *mockStore) GetUserByUsername(ctx context.Context, username string) (internal.User, error) {
+	if err := m.fail("GetUserByUsername"); err != nil {
+		return internal.User{}, err
+	}
+	for _, u := range m.users {
+		if u.Username == username {
+			return u, nil
+		}
+	}
+	return internal.User{}, internal.ErrNotFound
+}
+
+func (m *mockStore) GetUserByID(ctx context.Context, id int) (internal.User, error) {
+	if err := m.fail("GetUserByID"); err != nil {
+		return internal.User{}, err
+	}
+	u, ok := m.users[id]
+	if !ok {
+		return internal.User{}, internal.ErrNotFound
+	}
+	return u, nil
 }
 
 // --- Boards ---
 
-func (m *mockStore) ListBoards(ctx context.Context) ([]internal.Board, error) {
+func (m *mockStore) ListBoards(ctx context.Context, userID int) ([]internal.Board, error) {
 	if err := m.fail("ListBoards"); err != nil {
 		return nil, err
 	}
 	var out []internal.Board
 	for _, b := range m.boards {
-		out = append(out, b)
+		if b.UserID == userID {
+			out = append(out, b)
+		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out, nil
@@ -73,24 +162,27 @@ func (m *mockStore) GetBoardByID(ctx context.Context, id int) (internal.Board, e
 	return b, nil
 }
 
-func (m *mockStore) CreateBoard(ctx context.Context, name string) (internal.Board, error) {
+func (m *mockStore) CreateBoard(ctx context.Context, userID int, name string) (internal.Board, error) {
 	if err := m.fail("CreateBoard"); err != nil {
 		return internal.Board{}, err
 	}
-	b := internal.Board{ID: m.nextBoardID, Name: name}
+	b := internal.Board{ID: m.nextBoardID, UserID: userID, Name: name}
 	m.nextBoardID++
 	m.boards[b.ID] = b
 	return b, nil
 }
 
+// Wie in der DB: nur der Name wird geändert, der Besitzer bleibt.
 func (m *mockStore) UpdateBoard(ctx context.Context, b internal.Board) error {
 	if err := m.fail("UpdateBoard"); err != nil {
 		return err
 	}
-	if _, ok := m.boards[b.ID]; !ok {
+	existing, ok := m.boards[b.ID]
+	if !ok {
 		return internal.ErrNotFound
 	}
-	m.boards[b.ID] = b
+	existing.Name = b.Name
+	m.boards[b.ID] = existing
 	return nil
 }
 
@@ -104,15 +196,9 @@ func (m *mockStore) DeleteBoard(ctx context.Context, id int) error {
 	}
 	delete(m.boards, id)
 	for colID, col := range m.columns {
-		if col.BoardID != id {
-			continue
+		if col.BoardID == id {
+			m.deleteColumnCascade(colID)
 		}
-		for cardID, card := range m.cards {
-			if card.ColumnID == colID {
-				delete(m.cards, cardID)
-			}
-		}
-		delete(m.columns, colID)
 	}
 	return nil
 }
@@ -176,8 +262,18 @@ func (m *mockStore) DeleteColumn(ctx context.Context, id int) error {
 	if _, ok := m.columns[id]; !ok {
 		return internal.ErrNotFound
 	}
-	delete(m.columns, id)
+	m.deleteColumnCascade(id)
 	return nil
+}
+
+// Spalte samt ihrer Karten löschen (wie ON DELETE CASCADE).
+func (m *mockStore) deleteColumnCascade(id int) {
+	delete(m.columns, id)
+	for cardID, card := range m.cards {
+		if card.ColumnID == id {
+			delete(m.cards, cardID)
+		}
+	}
 }
 
 // --- Karten ---

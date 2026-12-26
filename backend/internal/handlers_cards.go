@@ -40,20 +40,23 @@ func (s *Server) getCards(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "ungültige columnId")
 		return
 	}
-	cards, err := s.store.GetCardsByColumnID(r.Context(), columnID)
+	ctx := r.Context()
+	userID := userIDFrom(r)
+
+	// 1. Ist die Spalte meine?
+	if err := s.checkColumn(ctx, userID, columnID); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+
+	// 2. Karten laden
+	cards, err := s.store.GetCardsByColumnID(ctx, columnID)
 	if err != nil {
 		writeStoreError(w, err)
 		return
 	}
 	if cards == nil {
 		cards = []Card{}
-	}
-	ctx := r.Context()
-	userID := userIDFrom(r)
-	// 1. Ist die Karte meine?
-	if err := s.checkColumn(ctx, userID, columnID); err != nil {
-		writeStoreError(w, err)
-		return
 	}
 	writeJSON(w, http.StatusOK, cards)
 }
@@ -81,13 +84,15 @@ func (s *Server) createCard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ctx := r.Context()
+	userID := userIDFrom(r)
 
-	if _, err := s.store.GetColumnByID(ctx, req.ColumnID); err != nil {
-		writeStoreError(w, err) // Spalte gibt es nicht → 404
+	// 1. Ist die Ziel-Spalte meine? Erst prüfen, DANN anlegen (unbekannt oder fremd → 404)
+	if err := s.checkColumn(ctx, userID, req.ColumnID); err != nil {
+		writeStoreError(w, err)
 		return
 	}
 
-	// keine Position angegeben → ans Ende der Spalte
+	// 2. Keine Position angegeben → ans Ende der Spalte
 	if req.Position <= 0 {
 		cards, err := s.store.GetCardsByColumnID(ctx, req.ColumnID)
 		if err != nil {
@@ -104,12 +109,6 @@ func (s *Server) createCard(w http.ResponseWriter, r *http.Request) {
 		Position:    req.Position,
 	})
 	if err != nil {
-		writeStoreError(w, err)
-		return
-	}
-	userID := userIDFrom(r)
-	// 1. Ist die Karte meine?
-	if err := s.checkColumn(ctx, userID, req.ColumnID); err != nil {
 		writeStoreError(w, err)
 		return
 	}
@@ -184,14 +183,17 @@ func (s *Server) deleteCard(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "id fehlt oder ist ungültig")
 		return
 	}
-	if err := s.store.DeleteCard(r.Context(), req.ID); err != nil {
+	ctx := r.Context()
+	userID := userIDFrom(r)
+
+	// 1. Ist die Karte meine? Erst prüfen, DANN löschen
+	if err := s.checkCard(ctx, userID, req.ID); err != nil {
 		writeStoreError(w, err)
 		return
 	}
-	ctx := r.Context()
-	userID := userIDFrom(r)
-	// 1. Ist die Karte meine?
-	if err := s.checkCard(ctx, userID, req.ID); err != nil {
+
+	// 2. Löschen
+	if err := s.store.DeleteCard(ctx, req.ID); err != nil {
 		writeStoreError(w, err)
 		return
 	}

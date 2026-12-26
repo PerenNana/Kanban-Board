@@ -2,28 +2,87 @@ package tests
 
 import (
 	"errors"
+	"maps"
 	"net/http"
+	"reflect"
 	"testing"
+
+	"Uebungsprojekt/backend/internal"
 )
 
 // errDB simuliert einen beliebigen Datenbankfehler.
 var errDB = errors.New("db kaputt")
 
-// Alle Fehlerzweige der Spalten-Handler in einer Tabelle.
+// errCase beschreibt eine Anfrage, die mit einem Fehler enden muss.
+// Alle Anfragen laufen als Nutzer "test". Fremde Daten sind die von "anna":
+// Board 2, Spalte 3, Karte 2.
+type errCase struct {
+	name       string
+	method     string
+	path       string
+	body       string
+	failOn     map[string]error
+	wantStatus int
+}
+
+// snapshot ist eine Kopie aller Daten im Mock.
+type snapshot struct {
+	users   map[int]internal.User
+	boards  map[int]internal.Board
+	columns map[int]internal.Column
+	cards   map[int]internal.Card
+}
+
+func (m *mockStore) snapshot() snapshot {
+	return snapshot{maps.Clone(m.users), maps.Clone(m.boards), maps.Clone(m.columns), maps.Clone(m.cards)}
+}
+
+// runErrorCases führt alle Fälle aus und prüft jeweils:
+//  1. den Statuscode,
+//  2. dass der Fehler als {"error": "..."} kommt,
+//  3. dass sich im Store NICHTS geändert hat.
+func runErrorCases(t *testing.T, cases []errCase) {
+	t.Helper()
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			env := newTestEnv(t)
+			env.store.failOn = tc.failOn
+			before := env.store.snapshot()
+
+			rec := env.do(tc.method, tc.path, tc.body)
+
+			if rec.Code != tc.wantStatus {
+				t.Errorf("Status = %d, want %d (Body: %s)", rec.Code, tc.wantStatus, rec.Body.String())
+			}
+
+			var body map[string]string
+			decodeBody(t, rec, &body)
+			if body["error"] == "" {
+				t.Errorf(`Antwort hat kein "error"-Feld: %v`, body)
+			}
+
+			if after := env.store.snapshot(); !reflect.DeepEqual(before, after) {
+				t.Errorf("Daten wurden trotz Fehler verändert:\nvorher:  %+v\nnachher: %+v", before, after)
+			}
+		})
+	}
+}
+
+// --- Spalten: Fehlerzweige ---
+
 func TestColumnErrors(t *testing.T) {
-	tests := []struct {
-		name       string
-		method     string
-		path       string
-		body       string
-		failOn     map[string]error
-		wantStatus int
-	}{
+	runErrorCases(t, []errCase{
 		// GET /api/v2/column/{boardId}
 		{"GET: ungültige boardId", http.MethodGet, "/api/v2/column/abc", "",
 			nil, http.StatusBadRequest},
+		{"GET: unbekanntes Board", http.MethodGet, "/api/v2/column/99", "",
+			nil, http.StatusNotFound},
+		{"GET: fremdes Board", http.MethodGet, "/api/v2/column/2", "",
+			nil, http.StatusNotFound},
 		{"GET: GetColumnsByBoardID schlägt fehl", http.MethodGet, "/api/v2/column/1", "",
 			map[string]error{"GetColumnsByBoardID": errDB}, http.StatusInternalServerError},
+		{"GET: GetBoardByID schlägt fehl", http.MethodGet, "/api/v2/column/1", "",
+			map[string]error{"GetBoardByID": errDB}, http.StatusInternalServerError},
 
 		// POST /api/v2/column/
 		{"POST: kaputtes JSON", http.MethodPost, "/api/v2/column/", `{"board_id": `,
@@ -32,6 +91,10 @@ func TestColumnErrors(t *testing.T) {
 			nil, http.StatusBadRequest},
 		{"POST: board_id fehlt", http.MethodPost, "/api/v2/column/", `{"name": "Ideen"}`,
 			nil, http.StatusBadRequest},
+		{"POST: unbekanntes Board", http.MethodPost, "/api/v2/column/", `{"board_id": 99, "name": "Ideen"}`,
+			nil, http.StatusNotFound},
+		{"POST: in fremdes Board", http.MethodPost, "/api/v2/column/", `{"board_id": 2, "name": "Hack"}`,
+			nil, http.StatusNotFound},
 		{"POST: CreateColumn schlägt fehl", http.MethodPost, "/api/v2/column/", `{"board_id": 1, "name": "Ideen"}`,
 			map[string]error{"CreateColumn": errDB}, http.StatusInternalServerError},
 
@@ -43,6 +106,8 @@ func TestColumnErrors(t *testing.T) {
 		{"PUT: name fehlt", http.MethodPut, "/api/v2/column/", `{"id": 1, "name": ""}`,
 			nil, http.StatusBadRequest},
 		{"PUT: unbekannte Spalte", http.MethodPut, "/api/v2/column/", `{"id": 99, "name": "Fertig"}`,
+			nil, http.StatusNotFound},
+		{"PUT: fremde Spalte", http.MethodPut, "/api/v2/column/", `{"id": 3, "name": "Hack"}`,
 			nil, http.StatusNotFound},
 		{"PUT: UpdateColumn schlägt fehl", http.MethodPut, "/api/v2/column/", `{"id": 1, "name": "Fertig"}`,
 			map[string]error{"UpdateColumn": errDB}, http.StatusInternalServerError},
@@ -56,33 +121,9 @@ func TestColumnErrors(t *testing.T) {
 			nil, http.StatusBadRequest},
 		{"DELETE: unbekannte Spalte", http.MethodDelete, "/api/v2/column/", `{"id": 99}`,
 			nil, http.StatusNotFound},
+		{"DELETE: fremde Spalte", http.MethodDelete, "/api/v2/column/", `{"id": 3}`,
+			nil, http.StatusNotFound},
 		{"DELETE: DeleteColumn schlägt fehl", http.MethodDelete, "/api/v2/column/", `{"id": 1}`,
 			map[string]error{"DeleteColumn": errDB}, http.StatusInternalServerError},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			srv, store := newTestServer(t)
-			store.failOn = tt.failOn
-			before := len(store.columns)
-
-			rec := doRequest(srv, tt.method, tt.path, tt.body)
-
-			if rec.Code != tt.wantStatus {
-				t.Errorf("Status = %d, want %d (Body: %s)", rec.Code, tt.wantStatus, rec.Body.String())
-			}
-
-			// Fehler müssen einheitlich als {"error": "..."} kommen
-			var body map[string]string
-			decodeBody(t, rec, &body)
-			if body["error"] == "" {
-				t.Errorf(`Antwort hat kein "error"-Feld: %v`, body)
-			}
-
-			// Bei einem Fehler darf keine Spalte dazukommen oder verschwinden
-			if len(store.columns) != before {
-				t.Errorf("Anzahl Spalten hat sich geändert: %d → %d", before, len(store.columns))
-			}
-		})
-	}
+	})
 }

@@ -52,15 +52,18 @@ func (s *Server) getBoard(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "ungültige boardId")
 		return
 	}
-	board, err := s.store.GetBoardByID(r.Context(), boardID)
-	if err != nil {
-		writeStoreError(w, err) // unbekannt → 404
-		return
-	}
 	ctx := r.Context()
 	userID := userIDFrom(r)
-	// 1. Ist der Board meiner?
+
+	// 1. Ist das Board meins? (unbekannt oder fremd → 404)
 	if err := s.checkBoard(ctx, userID, boardID); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+
+	// 2. Erst dann laden
+	board, err := s.store.GetBoardByID(ctx, boardID)
+	if err != nil {
 		writeStoreError(w, err)
 		return
 	}
@@ -118,15 +121,18 @@ func (s *Server) updateBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	board := Board{ID: req.ID, Name: req.Name}
-	if err := s.store.UpdateBoard(r.Context(), board); err != nil {
+	ctx := r.Context()
+	userID := userIDFrom(r)
+
+	// 1. Ist das Board meins? Erst prüfen, DANN ändern
+	if err := s.checkBoard(ctx, userID, req.ID); err != nil {
 		writeStoreError(w, err)
 		return
 	}
-	ctx := r.Context()
-	userID := userIDFrom(r)
-	// 1. Ist der Board meiner?
-	if err := s.checkBoard(ctx, userID, req.ID); err != nil {
+
+	// 2. Umbenennen
+	board := Board{ID: req.ID, UserID: userID, Name: req.Name}
+	if err := s.store.UpdateBoard(ctx, board); err != nil {
 		writeStoreError(w, err)
 		return
 	}
@@ -149,15 +155,17 @@ func (s *Server) deleteBoard(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "id fehlt oder ist ungültig")
 		return
 	}
-	if err := s.store.DeleteBoard(r.Context(), req.ID); err != nil {
-		writeStoreError(w, err)
-		return
-	}
 	ctx := r.Context()
 	userID := userIDFrom(r)
 
-	// 1. Ist der Board meiner?
+	// 1. Ist das Board meins? Erst prüfen, DANN löschen
 	if err := s.checkBoard(ctx, userID, req.ID); err != nil {
+		writeStoreError(w, err)
+		return
+	}
+
+	// 2. Löschen
+	if err := s.store.DeleteBoard(ctx, req.ID); err != nil {
 		writeStoreError(w, err)
 		return
 	}
